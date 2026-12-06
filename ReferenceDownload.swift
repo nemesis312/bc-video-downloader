@@ -43,11 +43,32 @@ struct VideoLink: Sendable {
 }
 
 enum MediaMode: String, CaseIterable, Sendable {
-    case video, audio
+    case video, audio, mp3
 
-    var label: String { self == .video ? "Video (MP4)" : "Audio (M4A)" }
-    var fileExtension: String { self == .video ? "mp4" : "m4a" }
-    var folderSuffix: String { self == .video ? "Video" : "Audio" }
+    var label: String {
+        switch self {
+        case .video: "Video (MP4)"
+        case .audio: "Audio (M4A)"
+        case .mp3: "Audio (MP3)"
+        }
+    }
+
+    var fileExtension: String {
+        switch self {
+        case .video: "mp4"
+        case .audio: "m4a"
+        case .mp3: "mp3"
+        }
+    }
+
+    // `.audio` keeps "Audio" so folders saved by earlier versions remain recognised.
+    var folderSuffix: String {
+        switch self {
+        case .video: "Video"
+        case .audio: "Audio"
+        case .mp3: "Audio-MP3"
+        }
+    }
 
     var arguments: [String] {
         switch self {
@@ -58,6 +79,9 @@ enum MediaMode: String, CaseIterable, Sendable {
             ]
         case .audio:
             ["-f", "ba[ext=m4a]/ba/b", "-x", "--audio-format", "m4a", "--audio-quality", "0"]
+        case .mp3:
+            // Quality 0 is LAME VBR V0 (highest quality).
+            ["-f", "ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "0"]
         }
     }
 }
@@ -385,8 +409,17 @@ enum ReferenceDownload {
         else { return false }
         let reader = try FileHandle(forReadingFrom: file)
         defer { try? reader.close() }
-        // MP4 and M4A are ISO base media files. Reject empty files and HTML error pages.
+        // Reject empty files and HTML error pages by checking the container signature.
         let header = try reader.read(upToCount: 12) ?? Data()
-        return header.count == 12 && header[4..<8].elementsEqual("ftyp".utf8)
+        guard header.count == 12 else { return false }
+        switch mode {
+        case .video, .audio:
+            // MP4 and M4A are ISO base media files.
+            return header[4..<8].elementsEqual("ftyp".utf8)
+        case .mp3:
+            // ID3v2 tag, or an MPEG audio frame sync (11 set bits).
+            let bytes = [UInt8](header)
+            return bytes[0..<3].elementsEqual("ID3".utf8) || (bytes[0] == 0xFF && bytes[1] & 0xE0 == 0xE0)
+        }
     }
 }

@@ -21,12 +21,12 @@ The build creates an ad-hoc signed app bundle for the Mac’s current architectu
 ## Save a reference
 
 1. Paste an HTTP(S) link to a single video you have permission to download.
-2. Choose **Video (MP4)** or **Audio (M4A)** and pick a destination. The app remembers your last folder.
+2. Choose **Video (MP4)**, **Audio (M4A)** or **Audio (MP3, VBR V0)** and pick a destination. The app remembers your last folder.
 3. Click **Save Reference**. Use **Cancel** to stop the download and remove its temporary files, or **Open Saved Folder** when it finishes.
 
 Video prefers H.264 and AAC when the site offers them for QuickTime compatibility. The progress bar can restart for a second stream and becomes indeterminate while FFmpeg finishes. A multi-video playlist is rejected. A direct video link with a playlist parameter is treated as one video.
 
-The saved folder has a stable name based on the source and mode, and contains `media.mp4` or `media.m4a` plus `Original video.webloc`. Saving the same video and mode to the same destination shows **Already saved**. You can save both modes without a conflict.
+The saved folder has a stable name based on the source and mode, and contains `media.mp4`, `media.m4a` or `media.mp3` plus `Original video.webloc`. Saving the same video and mode to the same destination shows **Already saved**. You can save every mode without a conflict.
 
 ### Browser sign-in
 

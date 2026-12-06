@@ -5,7 +5,7 @@ length=${#args[@]}
 [[ "${args[$((length - 2))]}" == -- ]]
 link=${args[$((length - 1))]}
 metadata=false
-audio=false
+format=
 safe=false
 single=false
 ffmpeg=false
@@ -13,7 +13,7 @@ cookies=
 while (($#)); do
   case "$1" in
     --skip-download) metadata=true ;;
-    --audio-format) [[ "$2" == m4a ]]; audio=true; shift ;;
+    --audio-format) [[ "$2" == m4a || "$2" == mp3 ]]; format="$2"; shift ;;
     --ignore-config) safe=true ;;
     --no-playlist) single=true ;;
     --ffmpeg-location) [[ "$2" == /* ]]; ffmpeg=true; shift ;;
@@ -57,14 +57,16 @@ case "$link" in
 esac
 
 extension=mp4
-if $audio; then extension=m4a; fi
+if [[ -n "$format" ]]; then extension=$format; fi
 case "$link" in
   */part) touch "media.$extension.part" ;;
   */ytdl) touch "media.$extension.ytdl" ;;
   */empty) touch "media.$extension" ;;
   */html) printf '<html>unavailable</html>' > "media.$extension" ;;
   */symlink) ln -s /etc/hosts "media.$extension" ;;
-  *) printf '\000\000\000\030ftypisom\000\000\000\000\n' > "media.$extension" ;;
+  */mp3sync) printf '\377\373\220\000\000\000\000\000\000\000\000\000' > "media.$extension" ;;
+  *) if [[ "$format" == mp3 ]]; then printf 'ID3\004\000\000\000\000\000\000\000\000\000' > "media.$extension"
+     else printf '\000\000\000\030ftypisom\000\000\000\000\n' > "media.$extension"; fi ;;
 esac
 printf 'VR_POSTPROCESS|started\n'
 case "$link" in
