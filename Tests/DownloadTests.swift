@@ -64,6 +64,17 @@ struct DownloadTests {
             try expect((try? VideoLink(invalid)) == nil, "Accepted invalid URL: \(invalid.debugDescription)")
         }
         let url = try VideoLink("https://example.org/watch?v=abc&list=xyz&arg=--exec%3Dbad")
+        func args(_ mode: MediaMode) -> [String] {
+            ReferenceDownload.arguments(link: url, tools: tools, session: [], mode: mode, metadataOnly: false)
+        }
+        func has(_ flags: [String], _ key: String, _ value: String) -> Bool {
+            flags.indices.contains { flags[$0] == key && $0 + 1 < flags.count && flags[$0 + 1] == value }
+        }
+        try expect(has(args(.mp3), "--audio-format", "mp3") && has(args(.mp3), "--audio-quality", "0") &&
+                   has(args(.mp3), "-f", "ba/b") && args(.mp3).contains("-x"), "Wrong MP3 arguments")
+        try expect(has(args(.audio), "--audio-format", "m4a") && !args(.audio).contains("mp3"), "Wrong M4A arguments")
+        try expect(Set(MediaMode.allCases.map(\.folderSuffix)).count == MediaMode.allCases.count &&
+                   MediaMode.audio.folderSuffix == "Audio", "Folder suffixes must be unique and M4A unchanged")
         for mode in MediaMode.allCases {
             for metadata in [true, false] {
                 let flags = ReferenceDownload.arguments(link: url, tools: tools, session: [], mode: mode, metadataOnly: metadata)
@@ -129,10 +140,16 @@ struct DownloadTests {
         let originalCookies = Data("# Netscape HTTP Cookie File\n".utf8)
         try originalCookies.write(to: cookies)
         let audio = try await ReferenceDownload.save(link, mode: .audio, in: destination, session: .cookies(cookies), tools: tools)
+        let mp3 = try await ReferenceDownload.save(link, mode: .mp3, in: destination, tools: tools)
         try expect(!video.alreadySaved && !audio.alreadySaved && duplicate.alreadySaved &&
                    duplicate.folder == video.folder && audio.folder != video.folder, "Duplicate or mode separation failed")
         try expect(Set(try entries(video.folder)) == Set(["media.mp4", "Original video.webloc"]), "Unexpected video files")
         try expect(Set(try entries(audio.folder)) == Set(["media.m4a", "Original video.webloc"]), "Unexpected audio files")
+        try expect(Set(try entries(mp3.folder)) == Set(["media.mp3", "Original video.webloc"]), "Unexpected MP3 files")
+        try expect(!mp3.alreadySaved && mp3.folder != audio.folder && mp3.folder != video.folder, "MP3 not saved separately")
+        let syncDestination = try directory("mp3-sync", under: root)
+        let sync = try await ReferenceDownload.save(try VideoLink("https://example.org/mp3sync"), mode: .mp3, in: syncDestination, tools: tools)
+        try expect(Set(try entries(sync.folder)) == Set(["media.mp3", "Original video.webloc"]), "MPEG frame sync MP3 rejected")
         try expect(try Data(contentsOf: cookies) == originalCookies, "Original cookies file was changed")
         let shortcut = try Data(contentsOf: video.folder.appendingPathComponent("Original video.webloc"))
         try expect(String(decoding: shortcut, as: UTF8.self).hasPrefix("<?xml"), "Non-XML shortcut")
@@ -144,8 +161,8 @@ struct DownloadTests {
                                                          in: destination, tools: tools)
         try expect(malicious.folder.deletingLastPathComponent().path == destination.path &&
                    !malicious.folder.lastPathComponent.contains("."), "Path escaped the destination")
-        try expect(try entries(destination).count == 3, "Staging was not cleaned")
-        print("PASS MP4/M4A publication, duplicate by media identity, original shortcut, cookie isolation")
+        try expect(try entries(destination).count == 4, "Staging was not cleaned")
+        print("PASS MP4/M4A/MP3 publication, duplicate by media identity, original shortcut, cookie isolation")
     }
 
     static func checksForFailures(_ root: URL, tools: ToolPaths) async throws {
@@ -228,10 +245,10 @@ struct DownloadTests {
             let asset = AVURLAsset(url: media)
             let audio = try await asset.loadTracks(withMediaType: .audio)
             let video = try await asset.loadTracks(withMediaType: .video)
-            try expect(!audio.isEmpty && video.isEmpty == (mode == .audio), "Unexpected media tracks")
+            try expect(!audio.isEmpty && video.isEmpty == (mode != .video), "Unexpected media tracks")
             print("PASS live \(mode.label): \(bytes) bytes, \(video.count) video and \(audio.count) audio tracks")
         }
-        try expect(try entries(root).count == 2 && entries(root).allSatisfy { !$0.hasPrefix(".video-") },
+        try expect(try entries(root).count == MediaMode.allCases.count && entries(root).allSatisfy { !$0.hasPrefix(".video-") },
                    "Live test left staged files")
     }
 
